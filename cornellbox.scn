@@ -1,0 +1,97 @@
+Begin Material
+
+Material White
+Prop diffuseColor RGB 0.725 0.71 0.68
+
+Material Red
+Prop diffuseColor RGB 0.63 0.065 0.05
+
+Material Green
+Prop diffuseColor RGB 0.14 0.45 0.091
+
+# 根据 pt_glass.scn，Type 2 代表玻璃/折射材质
+# absorbed 1 1 1 通常代表透射颜色为白（全透）
+Material Glass 2
+Prop absorbed RGB 1 1 1
+Prop ior Float 1.5
+
+End
+
+Begin Model
+
+# --- 房间外壳 (保持不变) ---
+Model Wall
+Translation 0.0 0.0 1028.0
+
+Plane LeftWall Red
+N -1.0 0.0 0.0
+P 278.0 278.0 278.0
+U 0 -556.0 0
+V 0 0 -556.0
+
+Plane RightWall Green
+N 1.0 0.0 0.0
+P -278.0 278.0 278.0
+U 0 -556 0
+V 0 0 -556.0
+
+Plane TopWall White
+N 0.0 -1.0 0.0
+P 278.0 278.0 278.0
+U -556 0 0
+V 0 0 -556.0
+
+Plane BottomWall White
+N 0.0 1.0 0.0
+P 278.0 -278.0 278.0
+U -556 0 0
+V 0 0 -556.0
+
+Plane BackWall White
+N 0.0 0.0 -1.0
+P 278.0 278.0 278.0
+U -556 0 0
+V 0 -556 0
+
+End
+
+Begin Model
+
+# --- 左球 (漫反射) ---
+# 位于左侧，作为对比，展示漫反射材质
+# 半径 80, y = -278(地) + 80 = -198
+Model LeftSphere
+Translation -110.0 -198.0 950.0
+
+Sphere SphereDiffuse White
+N 0 0 1
+P 0 0 0
+R 80.0
+
+End
+
+Begin Model
+
+# --- 右球 (透明玻璃) ---
+# 位于右侧，靠前一点，展示折射和焦散
+# 使用材质 Glass
+Model RightSphere
+Translation 110.0 -198.0 1050.0
+
+Sphere SphereGlass Glass
+N 0 0 1
+P 0 0 0
+R 80.0
+
+End
+
+Begin Light
+
+# 光源
+Area TopLight
+IRV 47.8 38.6 31.1
+P 60 274.9 1088
+U -120 0 0
+V 0 0 -120
+
+End
