@@ -92,7 +92,7 @@ namespace MyPathTracing
         Vec3 direction;
 
         // 获取一个 0~1 的随机数
-        float random_float = defaultSamplerInstance<UniformInSquare>().sample2d().x;
+        float random_float = defaultSamplerInstance<UniformSampler>().sample1d();
 
         // 计算菲涅尔反射概率
         float reflect_prob = reflectance(cos_theta, refraction_ratio);

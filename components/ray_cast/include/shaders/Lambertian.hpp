@@ -2,31 +2,31 @@
 #ifndef __LAMBERTIAN_HPP__
 #define __LAMBERTIAN_HPP__
 
-// Lambert²ÄÖÊ×ÅÉ«Æ÷Í·ÎÄ¼ş
-// ¶¨ÒåÁËLambertÂş·´Éä²ÄÖÊµÄ×ÅÉ«¼ÆËã
+// Lambertæè´¨ç€è‰²å™¨å¤´æ–‡ä»¶
+// å®šä¹‰äº†Lambertæ¼«åå°„æè´¨çš„ç€è‰²è®¡ç®—
 
 #include "Shader.hpp"
 
 namespace RayCast
 {
-    // Lambert²ÄÖÊ×ÅÉ«Æ÷Àà
-    // ÊµÏÖÁËLambertÂş·´ÉäÄ£ĞÍ
+    // Lambertæè´¨ç€è‰²å™¨ç±»
+    // å®ç°äº†Lambertæ¼«åå°„æ¨¡å‹
     class Lambertian : public Shader
     {
     private:
-        Vec3 diffuseColor;  // Âş·´ÉäÑÕÉ«
+        Vec3 diffuseColor;  // æ¼«åå°„é¢œè‰²
 
     public:
-        // ¹¹Ôìº¯Êı
-        // material: ²ÄÖÊ²ÎÊı
-        // textures: ÎÆÀíÊı×é
+        // æ„é€ å‡½æ•°
+        // material: æè´¨å‚æ•°
+        // textures: çº¹ç†æ•°ç»„
         Lambertian(Material& material, vector<Texture>& textures);
 
-        // ¼ÆËã×ÅÉ«½á¹û
-        // in: ÈëÉä·½Ïò
-        // out: ³öÉä·½Ïò
-        // normal: ±íÃæ·¨Ïß
-        // ·µ»Ø×ÅÉ«¼ÆËãµÄÑÕÉ«Öµ
+        // è®¡ç®—ç€è‰²ç»“æœ
+        // in: å…¥å°„æ–¹å‘
+        // out: å‡ºå°„æ–¹å‘
+        // normal: è¡¨é¢æ³•çº¿
+        // è¿”å›ç€è‰²è®¡ç®—çš„é¢œè‰²å€¼
         virtual RGB shade(const Vec3& in, const Vec3& out, const Vec3& normal) const;
     };
 }
