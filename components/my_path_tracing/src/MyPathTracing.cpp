@@ -247,190 +247,114 @@ namespace MyPathTracing
         return {closest->t, v};
     }
 
-    /**
-     * 路径追踪主函数
-     * 实现蒙特卡洛路径追踪算法，递归计算光线颜色
-     * @param r 光线
-     * @param currDepth 当前递归深度
-     * @return 光线颜色
-     */
-    RGB MyPathTracingRenderer::trace(const Ray &r, int currDepth)
+    // =========================================================
+    // 【修正后的 Trace 函数】
+    // =========================================================
+    RGB MyPathTracingRenderer::trace(const Ray &r, int currDepth, bool isSpecularBounce)
     {
-        // debug
-        // getServer().logger.log("Light Count: " + std::to_string(scene.areaLightBuffer.size()));
-        // count_trace++;
-        // === 埋点 1: 测量相交检测时间 ===
-        // auto t1 = high_resolution_clock::now();
-        // 达到最大递归深度，返回环境光
         if (currDepth == depth)
             return scene.ambient.constant;
 
-        // 查找最近的物体和光源相交
         auto hitObject = closestHitObject(r);
         auto [t, emitted] = closestHitLight(r);
 
-        // debug
-        // auto t2 = high_resolution_clock::now();
-        // time_intersect += duration_cast<nanoseconds>(t2 - t1).count();
-
-        // 如果光线击中物体
-        if (hitObject && hitObject->t < t)
+        // --- 1. 光源命中处理 (Hybrid Strategy 核心判决) ---
+        if (!hitObject || t < hitObject->t)
         {
-            // auto mtlHandle = hitObject->material;
-            // auto material = scene.materials[mtlHandle.index()];
+            if (t == FLOAT_INF)
+                return Vec3{0};
 
-            // 使用材质着色器计算散射
-            // auto scattered = shaderPrograms[mtlHandle.index()]->shade(r, hitObject->hitPoint, hitObject->normal);
-            // auto scatteredRay = scattered.ray;
-            // auto attenuation = scattered.attenuation;
-            // auto emitted = scattered.emitted;
+            // 只有当：
+            // A. 摄像机直接看灯 (currDepth == 0)
+            // B. 从镜面/玻璃反射过来看灯 (isSpecularBounce == true)
+            // 才允许接受光源的自发光。
+            // 如果是从漫反射面过来，NEE 已经算过光了，这里必须返回 0 防止过曝。
+            if (currDepth == 0 || isSpecularBounce)
+                return emitted;
+            else
+                return Vec3{0};
+        }
 
-            // // 递归追踪散射光线
-            // auto next = trace(scatteredRay, currDepth + 1);
-            // float n_dot_in = glm::dot(hitObject->normal, scatteredRay.direction);
-            // float pdf = scattered.pdf;
+        auto mtlHandle = hitObject->material;
+        auto shader = shaderPrograms[mtlHandle.index()];
+        Vec3 hitPoint = hitObject->hitPoint;
+        Vec3 N = hitObject->normal;
+        Vec3 V = -r.direction;
 
-            // /**
-            //  * 路径追踪渲染方程实现
-            //  * emitted      - Le(p, w_o) 自发光
-            //  * next         - Li(p, w_i) 入射光
-            //  * n_dot_in     - cos<n, w_i> 余弦项
-            //  * attenuation  - BRDF 双向反射分布函数
-            //  * pdf          - p(w) 概率密度函数
-            //  **/
-            // return emitted + attenuation * next * n_dot_in / pdf;
-            // auto t3 = high_resolution_clock::now();
+        RGB L_direct = {0, 0, 0};
+        RGB L_indirect = {0, 0, 0};
 
-            auto mtlHandle = hitObject->material;
-            auto shader = shaderPrograms[mtlHandle.index()];
+        // --- 2. 直接光照采样 (NEE) ---
+        for (const auto &light : scene.areaLightBuffer)
+        {
+            auto rand = defaultSamplerInstance<UniformInSquare>().sample2d();
+            Vec3 lightPosSample = light.position + light.u * rand.x + light.v * rand.y;
+            Vec3 L_vec = lightPosSample - hitPoint;
+            float distSq = glm::dot(L_vec, L_vec);
+            float dist = std::sqrt(distSq);
+            Vec3 L_dir = L_vec / dist;
 
-            // 准备数据
-            Vec3 hitPoint = hitObject->hitPoint;
-            Vec3 N = hitObject->normal;
-            Vec3 V = -r.direction; // 视线方向
+            float cosTheta = glm::dot(N, L_dir);
+            Vec3 lightNormal = glm::normalize(glm::cross(light.u, light.v));
+            float cosLight = glm::dot(lightNormal, -L_dir);
 
-            RGB L_direct = {0, 0, 0};   // 直接光照贡献
-            RGB L_indirect = {0, 0, 0}; // 间接光照贡献
-            // auto t10 = high_resolution_clock::now();
-            // time_intersect += duration_cast<nanoseconds>(t10 - t3).count();
-            // auto t11 = high_resolution_clock::now();
-
-            // 直接光照采样
-            // 因为康奈尔盒光源数量较少，所以选择全部采样
-
-            for (const auto &light : scene.areaLightBuffer)
+            if (cosTheta > 0 && cosLight > 0)
             {
-                // 1.1 光源采样 (Uniform sampling on parallelogram)
-                auto rand = defaultSamplerInstance<UniformInSquare>().sample2d();
+                Vec3 brdf = shader->eval(L_dir, V, N);
 
-                // P = pos + u*r1 + v*r2
-                Vec3 lightPosSample = light.position + light.u * rand.x + light.v * rand.y;
-
-                // 1.2 准备阴影光线向量
-                Vec3 L_vec = lightPosSample - hitPoint;
-                float distSq = glm::dot(L_vec, L_vec);
-                float dist = std::sqrt(distSq);
-                Vec3 L_dir = L_vec / dist; // 归一化指向光源的方向
-
-                // 1.3 几何计算
-                float cosTheta = glm::dot(N, L_dir);
-
-                // 计算光源法线：AreaLight 由 u 和 v 定义，法线是 cross(u, v) 的方向
-                Vec3 lightNormal = glm::normalize(glm::cross(light.u, light.v));
-                // 注意：光源通常向下发光，或者双面发光。我们要看光线是否是从正面击中光源
-                float cosLight = glm::dot(lightNormal, -L_dir);
-
-                // 如果光在物体背面，或者光照到了光源的背面，则无贡献
-                if (cosTheta > 0 && cosLight > 0)
+                // 【优化】必须判断 BRDF 是否有值
+                // 如果是金属或玻璃，eval() 返回 0，这里会直接跳过，省去了 ShadowRay 的开销
+                if (glm::length(brdf) > 0.0f)
                 {
-
-                    // 1.4 可见性测试 (Shadow Ray)
-                    // 起点偏移防止自遮挡
                     Ray shadowRay(hitPoint + N * RAY_EPS, L_dir);
                     auto blocker = closestHitObject(shadowRay);
                     bool isBlocked = (blocker && blocker->t < dist - RAY_EPS);
-                    // 2. 如果被挡住了，检查一下是被谁挡住了？
+
+                    // 兼容旧式玻璃的透明阴影逻辑
                     if (isBlocked)
                     {
-                        // 通过 blocker 的材质索引，去场景里拿材质数据
                         auto &blockerMat = scene.materials[blocker->material.index()];
-
-                        // 3. 关键判决：如果是玻璃 (有 ior 属性)，就赦免它！
                         if (blockerMat.hasProperty("ior"))
                         {
-                            isBlocked = false; // 强制设为“未遮挡”
+                            bool looksLikeOldDielectric =
+                                !blockerMat.hasProperty("roughness") &&
+                                !blockerMat.hasProperty("transmission") &&
+                                !blockerMat.hasProperty("diffuseColor");
+                            if (looksLikeOldDielectric)
+                                isBlocked = false;
                         }
                     }
 
-                    // 如果没有遮挡，或者遮挡物比光源远
                     if (!isBlocked)
                     {
-
-                        // 1.5 计算 PDF 和 面积
-                        // 平行四边形面积 = |u x v|
                         float area = glm::length(glm::cross(light.u, light.v));
                         float pdf = 1.0f / area;
-
-                        // 1.6 渲染方程项
-                        // L_dir = Le * BRDF * cos(theta) * cos(theta_light) / dist^2 / PDF
-                        // BRDF (Lambertian) = albedo / PI
-                        Vec3 brdf = shader->eval(L_dir, -r.direction, N);
-                        Vec3 Le = light.radiance;
-
-                        // 组装 (除以 PDF 等于 乘以 Area)
-                        L_direct += Le * brdf * cosTheta * cosLight * area / distSq;
+                        L_direct += light.radiance * brdf * cosTheta * cosLight / (distSq * pdf);
                     }
                 }
             }
-            // auto t4 = high_resolution_clock::now();
-            // time_nee += duration_cast<nanoseconds>(t4 - t11).count();
-            // 调用 Shader 获取随机反弹方向 (现在的 Lambertian 逻辑)
-            auto scattered = shader->shade(r, hitPoint, N);
-
-            // 递归追踪
-            // 注意：如果下一跳击中光源，上面的 Case B 会返回 0，从而避免重复计算
-            RGB Li = trace(scattered.ray, currDepth + 1);
-            float n_dot_in = glm::abs(glm::dot(N, scattered.ray.direction));
-
-            // 同样选择蒙特卡洛路径追踪
-            // 渲染方程：Lo = Li * BRDF * cosTheta / PDF_scatter
-            // scattered.attenuation 包含了 BRDF (albedo/PI)
-            // scattered.pdf 是半球采样的 PDF
-            // if (scattered.pdf > 0)
-            // {
-            if (scattered.isSpecular)
-            {
-                L_indirect = Li * scattered.attenuation;
-            }
-            else
-            {
-                L_indirect = Li * scattered.attenuation * n_dot_in / scattered.pdf;
-            }
-            // }
-
-            // 最终结果 = 直接光 + 间接光 + 自发光(如果物体本身发光)
-            // 注意：hitObject本身不包含自发光信息，除非通过材质或AreaLightBuffer关联，
-            // 这里暂时假设普通物体不发光，发光都在 Case B 处理了。
-            return L_direct + L_indirect;
         }
-        // 如果光线击中光源
-        else if (t != FLOAT_INF)
+
+        // --- 3. 间接光照采样 (BSDF) ---
+        auto scattered = shader->shade(r, hitPoint, N);
+
+        // 【关键】递归时传递 isSpecular 状态
+        // 如果这次是镜面反射/折射 (scattered.isSpecular == true)，
+        // 下一次 trace 就会允许光源发光。
+        RGB Li = trace(scattered.ray, currDepth + 1, scattered.isSpecular);
+
+        float n_dot_in = glm::abs(glm::dot(N, scattered.ray.direction));
+
+        if (scattered.isSpecular)
         {
-            // 因为加入了直接光源的部分，所以在真的击中光源时，
-            // 除了第一次，之后就不用再考虑光源的部分了
-            if (currDepth == 0)
-            {
-                return emitted;
-            }
-            else
-            {
-                return Vec3{0};
-            }
+            L_indirect = Li * scattered.attenuation;
         }
-        // 光线未击中任何物体
         else
         {
-            return Vec3{0};
+            if (scattered.pdf > 0.0f)
+                L_indirect = Li * scattered.attenuation * n_dot_in / scattered.pdf;
         }
+
+        return L_direct + L_indirect;
     }
 }

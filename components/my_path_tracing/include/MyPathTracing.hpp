@@ -55,7 +55,7 @@ namespace MyPathTracing
     private:
         void renderTask(RGBA *pixels, int width, int height, int off, int step);
         RGB gamma(const RGB &rgb);
-        RGB trace(const Ray &ray, int currDepth);
+        RGB trace(const Ray &r, int currDepth, bool isSpecularBounce = false);
 
         HitRecord closestHitObject(const Ray &r);
         HitRecord closestHitLinear(const Ray &r);
@@ -67,4 +67,3 @@ namespace MyPathTracing
 }
 
 #endif
-

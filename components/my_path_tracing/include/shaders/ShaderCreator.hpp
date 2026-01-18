@@ -5,6 +5,8 @@
 #include "Shader.hpp"
 #include "Lambertian.hpp"
 #include "Dielectric.hpp"
+#include "Metal.hpp"
+#include "CookTorrance.hpp"
 
 namespace MyPathTracing
 {
@@ -25,20 +27,20 @@ namespace MyPathTracing
          */
         SharedShader create(Material &material, vector<Texture> &t)
         {
-            if (material.hasProperty("ior"))
-            {
-                auto prop = material.getProperty<Property::Wrapper::FloatType>("ior");
-                getServer().logger.log("Creating Dielectric Shader with ior: " + std::to_string(prop->value));
-                return make_shared<Dielectric>(material, t);
-            }
             SharedShader shader{nullptr};
             switch (material.type)
             {
             case 0: // Lambertian材质
                 shader = make_shared<Lambertian>(material, t);
                 break;
-            case 5: // Dielectric材质
+            case 2: // Dielectric材质
                 shader = make_shared<Dielectric>(material, t);
+                break;
+            case 3: // Metal材质
+                shader = make_shared<Metal>(material, t);
+                break;
+            case 4: // CookTorrance材质
+                shader = make_shared<CookTorrance>(material, t);
                 break;
             default: // 默认使用Lambertian
                 shader = make_shared<Lambertian>(material, t);
